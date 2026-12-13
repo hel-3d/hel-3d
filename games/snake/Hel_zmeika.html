@@ -177,6 +177,8 @@
 
         // === 🔊 Звуки (общие файлы лежат в games/shared) ===
         const startSound = new Audio('../shared/start.wav');
+        startSound.volume = 0.5;   // вдвое тише
+        let startSoundPending = false;
         const goodSound = new Audio('../shared/good.wav');
         goodSound.preservesPitch = false;
         goodSound.mozPreservesPitch = false;
@@ -521,6 +523,11 @@
                 return;
             }
 
+            if (startSoundPending) {
+                startSoundPending = false;
+                playSound(startSound);
+            }
+
             snake.unshift(head);
             if (!grows) snake.pop();
 
@@ -670,7 +677,7 @@
             resetGame();
             state = 'running';
             startBtn.textContent = 'Pause';
-            if (withSound) playSound(startSound);
+            startSoundPending = !!withSound;   // сыграет на первом шаге змейки
             tickTimer = setTimeout(tick, SPEEDS[0]);
         }
 

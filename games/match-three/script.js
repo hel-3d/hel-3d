@@ -11,6 +11,15 @@ let lastSwap = [];    // клетки, которые игрок поменял 
 
 // ---------- Звуки ----------
 const startSound = new Audio('../shared/start.wav');
+startSound.volume = 0.5;   // вдвое тише
+let startSoundPlayed = false;
+
+// Стартовый звук играет один раз: когда игрок делает первое движение
+function playStartSoundOnce() {
+    if (startSoundPlayed) return;
+    startSoundPlayed = true;
+    playSound(startSound);
+}
 const goodSound = new Audio('../shared/good.wav');
 goodSound.preservesPitch = false;
 goodSound.mozPreservesPitch = false;
@@ -104,7 +113,6 @@ function initGame() {
             board.appendChild(cell);
         }
     }
-    playSound(startSound);  // сработает, если браузер разрешит автоплей
     checkAndRemoveAllMatches();
 }
 
@@ -156,6 +164,7 @@ function onDrop(event) {
     const droppedCol = parseInt(droppedCell.dataset.col);
 
     if (isAdjacent(draggedRow, draggedCol, droppedRow, droppedCol)) {
+        playStartSoundOnce();
         busy = true;
         combo = 0;
         lastSwap = [[draggedRow, draggedCol], [droppedRow, droppedCol]];

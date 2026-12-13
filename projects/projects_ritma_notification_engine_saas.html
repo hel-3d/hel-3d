@@ -291,10 +291,10 @@
                             I rebuilt it as a SaaS-style backend system with explicit domain boundaries: cycle modeling, event storage, notification orchestration, and partner-aware delivery. The goal was not to add features, but to make the system deterministic, modular, and consistent under real-world data.
                         </p>
                         <p>
-                            The current system supports multi-partner relationships, customizable notification templates, phase-based logic, and strict separation between core business logic and delivery adapters.
+                            The current system supports multi-partner relationships, three usage modes (tracking a cycle, keeping a wellbeing diary, or following someone close), customizable notification templates, phase-based logic, and strict separation between core business logic and delivery adapters.
                         </p>
                         <p>
-                            The native Android client adds a cycle calendar and daily check-ins (mood, energy, desire and feelings), and works offline-first: records made without a connection are kept in an encrypted on-device queue and delivered exactly once when the connection returns.
+                            The native Android client adds a cycle calendar, daily check-ins (mood, energy, desire and feelings), partner management, an in-app notification inbox and a PDF report for a doctor, and works offline-first: records made without a connection are kept in an encrypted on-device queue and delivered exactly once when the connection returns.
                         </p>
                         <p class="small-note mb-0">
                             Outcome: a production-ready architecture that behaves deterministically under real-world data inconsistencies and supports controlled feature expansion without breaking existing flows.
@@ -334,6 +334,10 @@
                                     <span class="tag-pill">android-keystore</span>
                                     <span class="tag-pill">telegram-adapter</span>
                                     <span class="tag-pill">account-merging</span>
+                                    <span class="tag-pill">reportlab</span>
+                                    <span class="tag-pill">pdf-reports</span>
+                                    <span class="tag-pill">robust-statistics</span>
+                                    <span class="tag-pill">webhooks</span>
                                 </div>
                             </div>
 
@@ -350,7 +354,7 @@
                             <div class="meta-block">
                                 <span class="meta-label">Status</span>
                                 <p class="mb-0">
-                                    Live in production on Google Play (Android 1.2.0) and Telegram · Regularly updated
+                                    Live in production on Google Play (Android 1.3.0) and Telegram · Regularly updated
                                 </p>
                             </div>
 
@@ -381,8 +385,8 @@
                                 <h3 class="h5 mb-3">System Design</h3>
                                 <ul class="mb-0">
                                     <li><strong>Architecture:</strong> Clean architecture · Use cases layer · Repository pattern · Adapter isolation</li>
-                                    <li><strong>Core Features:</strong> Multi-partner model · Phase-based notifications · Custom message templates · Cycle calendar · Daily check-ins</li>
-                                    <li><strong>Data Model:</strong> Events / Day states / Notifications / Partner links / Preferences / Templates</li>
+                                    <li><strong>Core Features:</strong> Multi-partner model · Phase-based notifications · Custom message templates · Cycle calendar · Daily check-ins · Usage modes · Unusual-cycle handling · Doctor PDF reports</li>
+                                    <li><strong>Data Model:</strong> Events / Day states / Cycle notes / Notifications / Inbox / Partner links / Preferences / Templates / Plans</li>
                                 </ul>
                             </div>
 
@@ -399,7 +403,7 @@
                             <div class="info-box">
                                 <h3 class="h5 mb-3">Delivery &amp; Quality</h3>
                                 <ul class="mb-0">
-                                    <li><strong>Engineering Metrics:</strong> 965 backend tests · 87 Android unit tests · 90% coverage of core, repository and worker layers · ~15s backend runtime</li>
+                                    <li><strong>Engineering Metrics:</strong> 1,246 backend tests · 92 Android unit tests · 90% coverage of core, repository and worker layers · ~20s backend runtime</li>
                                     <li><strong>Localization:</strong> 3 Languages (EN · ES · RU)</li>
                                 </ul>
                             </div>
@@ -425,6 +429,9 @@
 ├── requirements-dev.txt
 ├── requirements.txt
 │
+├── Claude outputs/
+│   └── projects_ritma_notification_engine_saas.html
+│
 ├── adapters/
 │   ├── __init__.py
 │   ├── http/
@@ -434,18 +441,25 @@
 │   │   ├── email_delivery.py
 │   │   ├── schemas.py
 │   │   ├── services.py
+│   │   ├── telegram_sender.py
 │   │   └── routes/
 │   │       ├── __init__.py
 │   │       ├── account_deletion.py
 │   │       ├── auth.py
+│   │       ├── cycles.py
 │   │       ├── dashboard.py
 │   │       ├── day_state.py
 │   │       ├── events.py
 │   │       ├── linking.py
 │   │       ├── me.py
+│   │       ├── notifications.py
+│   │       ├── partners.py
+│   │       ├── payments.py
 │   │       ├── recovery_auth.py
 │   │       └── report.py
-│   │
+│   ├── reports/
+│   │   ├── __init__.py
+│   │   └── doctor_pdf.py
 │   └── telegram/
 │       ├── __init__.py
 │       ├── bot.py
@@ -458,14 +472,20 @@
 │           ├── calendar.py
 │           ├── delete_events.py
 │           ├── events.py
+│           ├── health.py
 │           ├── menu.py
+│           ├── mode.py
+│           ├── notify_channel.py
 │           ├── onboarding.py
 │           ├── pairing.py
 │           ├── partners.py
+│           ├── plan.py
 │           ├── privacy.py
 │           ├── report.py
+│           ├── report_pdf.py
 │           ├── start.py
 │           ├── timezone.py
+│           ├── unusual.py
 │           └── when.py
 │
 ├── android/
@@ -483,52 +503,73 @@
 │   │       ├── main/
 │   │       │   ├── AndroidManifest.xml
 │   │       │   ├── java/
-│   │       │   │   └── com/ritma/app/
-│   │       │   │       ├── LocaleUtils.kt
-│   │       │   │       ├── MainActivity.kt
-│   │       │   │       ├── RitmaApp.kt
-│   │       │   │       ├── data/
-│   │       │   │       │   ├── ApiClient.kt
-│   │       │   │       │   ├── AppCache.kt
-│   │       │   │       │   ├── DayStateOffline.kt
-│   │       │   │       │   ├── OfflineCache.kt
-│   │       │   │       │   ├── OfflineQueue.kt
-│   │       │   │       │   ├── Outbox.kt
-│   │       │   │       │   ├── OutboxKeystore.kt
-│   │       │   │       │   ├── OutboxSender.kt
-│   │       │   │       │   ├── OutboxUploadWorker.kt
-│   │       │   │       │   ├── SessionStore.kt
-│   │       │   │       │   └── TimezoneCheck.kt
-│   │       │   │       ├── model/
-│   │       │   │       │   └── Models.kt
-│   │       │   │       └── ui/
-│   │       │   │           ├── auth/
-│   │       │   │           │   ├── AuthScreen.kt
-│   │       │   │           │   └── EmailRecoveryScreen.kt
-│   │       │   │           ├── calendar/
-│   │       │   │           │   └── CycleCalendar.kt
-│   │       │   │           ├── components/
-│   │       │   │           │   ├── TimezoneUi.kt
-│   │       │   │           │   └── UiHelpers.kt
-│   │       │   │           ├── dashboard/
-│   │       │   │           │   └── DashboardScreen.kt
-│   │       │   │           ├── daystate/
-│   │       │   │           │   └── DayStateEditor.kt
-│   │       │   │           ├── events/
-│   │       │   │           │   ├── AddEventDialogs.kt
-│   │       │   │           │   ├── EventsScreen.kt
-│   │       │   │           │   └── PendingEvents.kt
-│   │       │   │           ├── profile/
-│   │       │   │           │   ├── AppLockScreen.kt
-│   │       │   │           │   └── ProfileScreen.kt
-│   │       │   │           ├── report/
-│   │       │   │           │   └── ReportScreen.kt
-│   │       │   │           └── theme/
-│   │       │   │               └── RitmaTheme.kt
+│   │       │   │   └── com/
+│   │       │   │       └── ritma/
+│   │       │   │           └── app/
+│   │       │   │               ├── LocaleUtils.kt
+│   │       │   │               ├── MainActivity.kt
+│   │       │   │               ├── RitmaApp.kt
+│   │       │   │               ├── data/
+│   │       │   │               │   ├── ApiClient.kt
+│   │       │   │               │   ├── AppCache.kt
+│   │       │   │               │   ├── DayStateOffline.kt
+│   │       │   │               │   ├── InboxWorker.kt
+│   │       │   │               │   ├── OfflineCache.kt
+│   │       │   │               │   ├── OfflineQueue.kt
+│   │       │   │               │   ├── Outbox.kt
+│   │       │   │               │   ├── OutboxKeystore.kt
+│   │       │   │               │   ├── OutboxSender.kt
+│   │       │   │               │   ├── OutboxUploadWorker.kt
+│   │       │   │               │   ├── SessionStore.kt
+│   │       │   │               │   └── TimezoneCheck.kt
+│   │       │   │               ├── model/
+│   │       │   │               │   └── Models.kt
+│   │       │   │               └── ui/
+│   │       │   │                   ├── auth/
+│   │       │   │                   │   ├── AuthScreen.kt
+│   │       │   │                   │   └── EmailRecoveryScreen.kt
+│   │       │   │                   ├── calendar/
+│   │       │   │                   │   └── CycleCalendar.kt
+│   │       │   │                   ├── components/
+│   │       │   │                   │   ├── TimezoneUi.kt
+│   │       │   │                   │   └── UiHelpers.kt
+│   │       │   │                   ├── dashboard/
+│   │       │   │                   │   ├── DashboardScreen.kt
+│   │       │   │                   │   ├── GiftBanner.kt
+│   │       │   │                   │   └── UnusualCycleCard.kt
+│   │       │   │                   ├── daystate/
+│   │       │   │                   │   └── DayStateEditor.kt
+│   │       │   │                   ├── events/
+│   │       │   │                   │   ├── AddEventDialogs.kt
+│   │       │   │                   │   ├── EventsScreen.kt
+│   │       │   │                   │   └── PendingEvents.kt
+│   │       │   │                   ├── health/
+│   │       │   │                   │   └── HealthLabels.kt
+│   │       │   │                   ├── home/
+│   │       │   │                   │   ├── FollowingTodayCard.kt
+│   │       │   │                   │   └── ModeChooser.kt
+│   │       │   │                   ├── notifications/
+│   │       │   │                   │   ├── InboxButton.kt
+│   │       │   │                   │   ├── InboxScreen.kt
+│   │       │   │                   │   └── NotificationSettingsScreen.kt
+│   │       │   │                   ├── partners/
+│   │       │   │                   │   └── PartnersScreen.kt
+│   │       │   │                   ├── profile/
+│   │       │   │                   │   ├── AppLockScreen.kt
+│   │       │   │                   │   ├── HealthProfileCard.kt
+│   │       │   │                   │   ├── PlanCard.kt
+│   │       │   │                   │   ├── PremiumLink.kt
+│   │       │   │                   │   └── ProfileScreen.kt
+│   │       │   │                   ├── report/
+│   │       │   │                   │   ├── PdfReportCard.kt
+│   │       │   │                   │   └── ReportScreen.kt
+│   │       │   │                   └── theme/
+│   │       │   │                       └── RitmaTheme.kt
 │   │       │   └── res/
 │   │       │       ├── drawable/
 │   │       │       │   ├── ic_launcher_background.xml
-│   │       │       │   └── ic_launcher_foreground.png
+│   │       │       │   ├── ic_launcher_foreground.png
+│   │       │       │   └── ic_stat_ritma.xml
 │   │       │       ├── mipmap-anydpi-v26/
 │   │       │       │   └── ic_launcher.xml
 │   │       │       ├── mipmap-hdpi/
@@ -547,22 +588,35 @@
 │   │       │       ├── values-ru/
 │   │       │       │   ├── plurals.xml
 │   │       │       │   └── strings.xml
-│   │       │       └── values/
-│   │       │           ├── plurals.xml
-│   │       │           ├── strings.xml
-│   │       │           └── styles.xml
+│   │       │       ├── values/
+│   │       │       │   ├── plurals.xml
+│   │       │       │   ├── strings.xml
+│   │       │       │   └── styles.xml
+│   │       │       └── xml/
+│   │       │           └── file_paths.xml
 │   │       └── test/
 │   │           └── java/
-│   │               └── com/ritma/app/
-│   │                   └── data/
-│   │                       ├── AppCacheTest.kt
-│   │                       ├── DayStateOfflineTest.kt
-│   │                       ├── OutboxSenderTest.kt
-│   │                       ├── OutboxTest.kt
-│   │                       └── TimezoneCheckTest.kt
+│   │               └── com/
+│   │                   └── ritma/
+│   │                       └── app/
+│   │                           └── data/
+│   │                               ├── AppCacheTest.kt
+│   │                               ├── DayStateOfflineTest.kt
+│   │                               ├── HealthOutboxTest.kt
+│   │                               ├── OutboxSenderTest.kt
+│   │                               ├── OutboxTest.kt
+│   │                               └── TimezoneCheckTest.kt
 │   └── gradle/
 │       └── wrapper/
 │           └── gradle-wrapper.properties
+│
+├── assets/
+│   ├── brand/
+│   │   └── icon-192.png
+│   └── fonts/
+│       ├── Carlito-Bold.ttf
+│       ├── Carlito-Regular.ttf
+│       └── OFL-Carlito.txt
 │
 ├── core/
 │   ├── __init__.py
@@ -570,19 +624,33 @@
 │   ├── cycle.py
 │   ├── cycle_calendar.py
 │   ├── day_key.py
+│   ├── doctor_report.py
+│   ├── doctor_report_texts.py
 │   ├── events.py
+│   ├── health.py
+│   ├── modes.py
+│   ├── notification_texts.py
 │   ├── notifications.py
 │   ├── pairing.py
+│   ├── period_length.py
+│   ├── plans.py
 │   ├── recipients.py
 │   ├── reporting.py
 │   ├── templates.py
 │   ├── time.py
+│   ├── unusual.py
 │   └── use_cases/
 │       ├── __init__.py
 │       ├── account_linking.py
 │       ├── create_event.py
+│       ├── following.py
 │       ├── invites.py
-│       └── notify.py
+│       ├── notification_settings.py
+│       ├── notify.py
+│       ├── partners.py
+│       ├── payments.py
+│       ├── plans.py
+│       └── report_pdf.py
 │
 ├── db/
 │   ├── __init__.py
@@ -593,12 +661,16 @@
 │       ├── account_link_tokens_repo.py
 │       ├── account_merge_repo.py
 │       ├── android_auth_repo.py
+│       ├── cycle_notes_repo.py
 │       ├── day_states_repo.py
 │       ├── events_repo.py
+│       ├── health_repo.py
+│       ├── inbox_repo.py
 │       ├── invites_repo.py
 │       ├── message_templates_repo.py
 │       ├── notifications_repo.py
 │       ├── partner_links_repo.py
+│       ├── plans_repo.py
 │       ├── privacy_repo.py
 │       ├── recipient_preferences_repo.py
 │       ├── recovery_auth_repo.py
@@ -609,10 +681,29 @@
 │   ├── es.json
 │   └── ru.json
 │
+├── scripts/
+│   ├── __init__.py
+│   ├── fix_backfill_days.py
+│   ├── gift.py
+│   └── premium.py
+│
 ├── tests/
 │   ├── __init__.py
 │   ├── conftest.py
+│   ├── test_doctor_report.py
+│   ├── test_fix_backfill_days.py
 │   ├── test_future_dates.py
+│   ├── test_gift.py
+│   ├── test_health.py
+│   ├── test_modes.py
+│   ├── test_notifications_app.py
+│   ├── test_partners.py
+│   ├── test_payments.py
+│   ├── test_period_end.py
+│   ├── test_plans.py
+│   ├── test_robust.py
+│   ├── test_short_cycles.py
+│   ├── test_unusual.py
 │   ├── adapters/
 │   │   ├── http/
 │   │   │   ├── test_day_state.py
@@ -626,6 +717,7 @@
 │   │       ├── test_handlers.py
 │   │       ├── test_keyboards.py
 │   │       ├── test_menu.py
+│   │       ├── test_notify_channel_bot.py
 │   │       ├── test_onboarding.py
 │   │       ├── test_partners.py
 │   │       ├── test_privacy.py
@@ -645,6 +737,7 @@
 │   │   ├── test_notifications.py
 │   │   ├── test_notify.py
 │   │   ├── test_pairing.py
+│   │   ├── test_period_length.py
 │   │   ├── test_recipients.py
 │   │   └── test_templates.py
 │   ├── db/
@@ -714,6 +807,10 @@
                         <li>Check predicted next period</li>
                         <li>Open calendar-based input flows</li>
                         <li>Generate a doctor-oriented summary report</li>
+                        <li>Log period end, flow and symptoms with severity</li>
+                        <li>Download a PDF report for a doctor</li>
+                        <li>Note why a cycle was unusual, or turn a false period start into spotting</li>
+                        <li>Switch between cycle tracking, a diary and following someone close</li>
                         <li>Manage settings and privacy actions</li>
                     </ul>
                 </div>
@@ -726,6 +823,8 @@
                         <li>Disable or remove partner access</li>
                         <li>Customize notification text per partner</li>
                         <li>Control which phase notifications a partner receives</li>
+                        <li>Choose where notifications arrive: Telegram or the app</li>
+                        <li>Sharing pauses automatically when cycle tracking is turned off</li>
                     </ul>
                 </div>
             </div>
@@ -767,7 +866,7 @@
                 <h3 style="margin: 0 0 6px 0; font-size: 1.3rem;">Ritma — Cycle & Symptoms Tracker</h3>
                 <div style="color: #a0a0a0; font-size: 0.9rem; margin-bottom: 8px;">Package: <code>com.ritma.app</code> | Developer: Elena Gusarevich (Hel)</div>
                 <p style="margin: 0; font-size: 0.92rem; line-height: 1.5;">
-                    Published on Google Play. Features anonymous-first device sessions, email sign-in with password recovery, an optional PIN / biometric app lock, offline-first logging with encrypted on-device storage, a cycle calendar with daily check-ins, and bidirectional synchronization with Telegram accounts.
+                    Published on Google Play. Features anonymous-first device sessions, email sign-in with password recovery, an optional PIN / biometric app lock, offline-first logging with encrypted on-device storage, a cycle calendar with daily check-ins, partners and an in-app notification inbox, a PDF report for a doctor, and bidirectional synchronization with Telegram accounts.
                 </p>
                 </div>
             </div>
@@ -819,6 +918,28 @@
                 </div>
             </div>
 
+            <div class="info-grid" style="margin-bottom: 24px;">
+                <div class="info-box">
+                    <h3 class="h5 mb-3">Partners &amp; Modes</h3>
+                    <ul class="mb-0">
+                        <li>On first launch: track a cycle, keep a diary, or follow someone close</li>
+                        <li>Partners invited by link see only phases, the forecast and period days, never symptoms or notes</li>
+                        <li>The home screen shows the current phase of the people you follow</li>
+                        <li>In-app inbox; each person picks the channel (app or Telegram) and which phases to hear about</li>
+                    </ul>
+                </div>
+
+                <div class="info-box">
+                    <h3 class="h5 mb-3">Health Records &amp; Doctor Report</h3>
+                    <ul class="mb-0">
+                        <li>Period end, flow, symptoms with severity and an "about me" block</li>
+                        <li>PDF report in English, Spanish or Russian: cycle table, frequency checks, symptoms and wellbeing</li>
+                        <li>Unusual cycles can carry a reason and are left out of the average</li>
+                        <li>A false period start after a very short cycle can be turned into spotting in one tap</li>
+                    </ul>
+                </div>
+            </div>
+
             <!-- New Android screenshots (add the files, then uncomment):
             <div class="screenshot-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px;">
                 <div class="screenshot-item" style="border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,0.1); background: #121214;">
@@ -853,7 +974,7 @@
                 Ritma is not just a tracker — it is a behavioral system built around time-based biological events. Instead of storing static data, it models temporal sequences and derives phases, predictions, and interaction patterns from them.
             </p>
             <p>
-                The system ingests discrete events (cycle starts, symptoms, interactions) and optional daily check-ins (mood, energy, desire), builds an evolving timeline, and computes derived states such as current phase, predicted ovulation window, and expected next cycle.
+                The system ingests discrete events (cycle starts and ends, symptoms with severity, period flow, interactions) and optional daily check-ins (mood, energy, desire), builds an evolving timeline, and computes derived states such as current phase, predicted ovulation window, and expected next cycle.
             </p>
             <p>
                 These states are then used to drive a notification system that adapts both content and delivery targets based on user configuration and partner relationships.
@@ -873,7 +994,7 @@
                     <h3 class="h5 mb-3">Core Features</h3>
                     <ul>
                         <li>Event-driven cycle modeling based on real user input rather than fixed schedules</li>
-                        <li>Phase calculation engine using probabilistic cycle length instead of static assumptions</li>
+                        <li>Phase calculation engine using a robust cycle length (median of the last six cycles, outliers dropped) instead of static assumptions</li>
                         <li>Partner-aware notification system with per-recipient preferences and filtering</li>
                         <li>Multi-layer message resolution: default → global → per-partner override</li>
                         <li>Background worker that emits notifications only on phase transitions (no spam)</li>
@@ -882,6 +1003,9 @@
                         <li>Test coverage across core logic, repositories, and worker flows</li>
                         <li>Native Android client with a cycle calendar, daily check-ins and an optional PIN / biometric lock</li>
                         <li>Offline-first sync: encrypted on-device queue, idempotent API writes, background delivery via WorkManager</li>
+                        <li>Partner sharing, usage modes and an in-app notification inbox shared by the app and the bot</li>
+                        <li>PDF doctor report (ReportLab) with a cycle table, frequency checks, symptoms with severity and period flow, in three languages</li>
+                        <li>Free and Premium plans with monthly limits; payments arrive as HMAC-signed webhooks</li>
                     </ul>
                 </div>
 
@@ -896,6 +1020,7 @@
                         <li>Refactored legacy flows to eliminate inconsistent data reads</li>
                         <li>Built test suite covering edge cases and real-world data inconsistencies</li>
                         <li>Designed and built the Android client (Kotlin, Jetpack Compose) end to end, including its offline storage and sync</li>
+                        <li>Designed the cycle statistics behind forecasts and reports: robust averages, unusual-cycle handling, frequency checks</li>
                         <li>Deployed, secured and maintain the production server (systemd services, Nginx, MongoDB in Docker)</li>
                     </ul>
                 </div>
@@ -913,14 +1038,15 @@
                         Android["Android app<br/>Compose UI · ApiClient · SessionStore<br/>encrypted outbox · offline cache · WorkManager"]
                         TelegramUser["Telegram user"]
                         Bot["Telegram bot<br/>python-telegram-bot handlers"]
-                        API["FastAPI<br/>auth · events · dashboard · reports<br/>calendar · day state · linking · deletion · recovery"]
-                        UseCases["Use cases<br/>create_event · account_linking<br/>notify · invites"]
-                        Domain["Business modules<br/>cycle · events · notifications<br/>pairing · recipients · reporting · templates"]
-                        Repos["MongoDB repositories<br/>users · events · day states · tokens · merges<br/>notifications · preferences · …"]
+                        API["FastAPI<br/>auth · events · dashboard · reports · PDF<br/>calendar · day state · cycles · partners<br/>notifications · plans · payments · linking · recovery"]
+                        UseCases["Use cases<br/>create_event · account_linking · notify · invites<br/>partners · following · plans · payments · report_pdf"]
+                        Domain["Business modules<br/>cycle · cycle_calendar · events · notifications<br/>doctor_report · health · modes · plans · unusual<br/>pairing · recipients · reporting · templates"]
+                        Repos["MongoDB repositories<br/>users · events · day states · cycle notes · tokens · merges<br/>notifications · inbox · plans · preferences · …"]
                         Mongo[("MongoDB")]
                         Worker["Notification worker<br/>workers/notify_worker.py"]
                         TelegramAPI["Telegram Bot API"]
                         Email["Email code delivery<br/>adapters/http/email_delivery.py"]
+                        PayProvider["Payment provider<br/>signed webhooks"]
 
                         Android -->|"HTTPS / JSON / session<br/>idempotent client IDs"| API
                         TelegramUser --> Bot
@@ -940,6 +1066,7 @@
 
                         Repos --> Mongo
                         API -. "Email codes and account recovery" .-> Email
+                        PayProvider -->|"HMAC-signed payment events"| API
 
                         Android -. "Requests a linking URL" .-> API
                         API -. "Link token" .-> Repos
@@ -963,7 +1090,7 @@
             </p>
 
             <p>
-                The system is designed to tolerate imperfect data. Cycle calculations use recent intervals and avoid overfitting to historical outliers. Predictions are expressed as ranges rather than exact dates, reflecting real-world variability.
+                The system is designed to tolerate imperfect data. Cycle length is a robust average: the system takes the median of the last six cycles, drops cycles more than seven days away from it and averages the rest, so a single 10-day disruption in a run of 26-day cycles leaves the average at 26. Forecasts, the calendar, partner views, notifications and reports all use this one rule, while the doctor's PDF still lists every raw cycle. Predictions are expressed as ranges rather than exact dates, reflecting real-world variability.
             </p>
             <img src="images/9.jpg" class="project-shot" alt="Project repository structure">
 
@@ -1039,6 +1166,18 @@
                     <strong>Challenge:</strong> Past-dated entries made in the bot landed one day early for users west of UTC, because a bare date was treated as UTC midnight.<br>
                     <strong>Solution:</strong> Picked days are converted to local noon in the user's time zone, and the same rule rejects days that have not come yet.<br>
                     <strong>Result:</strong> Correct day keys in every time zone, covered by tests across seven time zones.
+                </li>
+
+                <li>
+                    <strong>Challenge:</strong> One disrupted cycle, such as 10 days in a run of 26-day cycles, dragged the plain average down and shifted every forecast.<br>
+                    <strong>Solution:</strong> The median of the last six cycles with outliers beyond seven days dropped, shared by every surface; a cycle can also be marked unusual with a reason, or a false period start turned into spotting.<br>
+                    <strong>Result:</strong> The average stays at 26 days, and the doctor still sees the disrupted cycle in the report.
+                </li>
+
+                <li>
+                    <strong>Challenge:</strong> Two period starts 14 days apart made the doctor report fail, because the average fell below the cycle model's minimum.<br>
+                    <strong>Solution:</strong> Analyses that need a valid cycle length skip such histories, and very short cycles are tested in the API, the bot and the notification worker.<br>
+                    <strong>Result:</strong> Short and irregular histories produce a report instead of an error.
                 </li>
             </ul>
         </div>
@@ -1130,6 +1269,18 @@
                         <li>Time zone change prompt; future-dated events rejected in the app, API and bot</li>
                     </ul>
                 </div>
+
+                <div class="info-box">
+                    <h3 class="h5 mb-3">v6.0 — Partners, Reports &amp; Modes</h3>
+                    <ul>
+                        <li>Partners and an in-app notification inbox in the Android app</li>
+                        <li>Period end, flow and symptoms with severity; average period length</li>
+                        <li>PDF doctor report in three languages</li>
+                        <li>Free and Premium plans with monthly limits</li>
+                        <li>Usage modes: cycle tracking, diary only, following someone close</li>
+                        <li>Unusual cycles and a robust average cycle length</li>
+                    </ul>
+                </div>
             </div>
 
             <p class="small-note mt-3">
@@ -1143,7 +1294,7 @@
             </p>
 
             <p>
-                It now supports real-world usage scenarios without breaking under inconsistent data, avoids notification spam, and provides a foundation for future extensions such as web interfaces or additional communication channels. With the offline-first Android client, users can keep logging without a connection, and every record is delivered exactly once when it returns.
+                It now supports real-world usage scenarios without breaking under inconsistent data, avoids notification spam, and provides a foundation for future extensions such as web interfaces or additional communication channels. With the offline-first Android client, users can keep logging without a connection, and every record is delivered exactly once when it returns. Partners, usage modes and the doctor's report share the same core rules, so a forecast reads the same in the app, the bot, a partner's view and the PDF.
             </p>
 
         </div>
